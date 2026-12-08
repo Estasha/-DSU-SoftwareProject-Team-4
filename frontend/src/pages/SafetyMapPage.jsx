@@ -6,6 +6,18 @@ import { loadNaverSdk } from "../lib/naverMaps.js";
 
 const SASANG_CENTER = { lat: 35.1524, lng: 128.9905 }; // 부산 사상구청 부근
 
+// 사상구 대략적인 경계(현재 데이터가 있는 범위) - 이 밖은 아직 데이터가 없어 안내만 띄운다
+const SASANG_BOUNDS = { minLat: 35.1, maxLat: 35.22, minLng: 128.94, maxLng: 129.02 };
+function isWithinSasang(lat, lng) {
+  return (
+    lat >= SASANG_BOUNDS.minLat &&
+    lat <= SASANG_BOUNDS.maxLat &&
+    lng >= SASANG_BOUNDS.minLng &&
+    lng <= SASANG_BOUNDS.maxLng
+  );
+}
+const OUT_OF_AREA_MESSAGE = "사상구 밖 지역은 아직 데이터가 없습니다. (서비스 준비중)";
+
 // 지도 레이어 구분(facilities.category) 색상 — 선택 없이 전체 시설을 한 번에 보여주고
 // 색으로만 구분한다 (학교·병원 등은 전부 "생활편의"로 같이 뜸)
 const CATEGORY_COLORS = {
@@ -63,6 +75,15 @@ export default function SafetyMapPage({ focusPoint, persona } = {}) {
 
   // 주소 검색(ReportPage)에서 찾은 지점으로 지도를 이동시킨다. SDK/지도가 아직 준비 안 됐으면
   // pendingFocusRef에 저장해두고, 지도 초기화가 끝난 뒤 적용한다.
+  function showOutOfArea() {
+    overlaysRef.current.forEach((overlay) => overlay.setMap(null));
+    overlaysRef.current = [];
+    infoWindowRef.current?.close();
+    setResult(null);
+    setScore(null);
+    setError(OUT_OF_AREA_MESSAGE);
+  }
+
   function flyTo(lat, lng) {
     const naver = naverRef.current;
     const map = mapRef.current;
@@ -72,6 +93,10 @@ export default function SafetyMapPage({ focusPoint, persona } = {}) {
     }
     map.setCenter(new naver.maps.LatLng(lat, lng));
     map.setZoom(16);
+    if (!isWithinSasang(lat, lng)) {
+      showOutOfArea();
+      return;
+    }
     lastClickRef.current = { lat, lng };
     searchAt(lat, lng);
   }
@@ -169,6 +194,10 @@ export default function SafetyMapPage({ focusPoint, persona } = {}) {
         naver.maps.Event.addListener(map, "click", (pointerEvent) => {
           const lat = pointerEvent.coord.lat();
           const lng = pointerEvent.coord.lng();
+          if (!isWithinSasang(lat, lng)) {
+            showOutOfArea();
+            return;
+          }
           lastClickRef.current = { lat, lng };
           searchAt(lat, lng);
         });
